@@ -1,0 +1,1100 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GreenChat</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  font-family: Arial, sans-serif;
+  background: #edf2f7;
+  color: #202938;
+  margin: 0;
+  min-height: 100vh;
+}
+
+body.dark {
+  background: #101522;
+  color: #edf2f7;
+}
+
+button, input, select { font: inherit; }
+
+button {
+  border: 0;
+  cursor: pointer;
+  border-radius: 9px;
+  padding: 10px 15px;
+  background: #3985ed;
+  color: white;
+  font-weight: 600;
+}
+
+button:hover { filter: brightness(.9); }
+button:disabled { opacity: .6; cursor: not-allowed; }
+
+#authScreen {
+  width: min(420px, 92%);
+  margin: 90px auto;
+  background: white;
+  padding: 35px;
+  border-radius: 18px;
+  box-shadow: 0 10px 40px #17203312;
+}
+
+body.dark #authScreen,
+body.dark #chatContainer {
+  background: #1b2435;
+  color: white;
+}
+
+#authScreen h1 { text-align: center; }
+
+.subtitle {
+  text-align: center;
+  color: #8993a5;
+  margin-bottom: 25px;
+}
+
+#authScreen input {
+  width: 100%;
+  padding: 13px;
+  margin-bottom: 13px;
+  border: 1px solid #dce2eb;
+  border-radius: 9px;
+}
+
+#mainAuthBtn {
+  width: 100%;
+  margin-top: 5px;
+}
+
+.toggle-text {
+  text-align: center;
+  margin-top: 20px;
+  font-size: 14px;
+}
+
+.toggle-text span {
+  color: #3985ed;
+  cursor: pointer;
+  font-weight: bold;
+}
+
+#chatContainer {
+  display: none;
+  width: min(1000px, 96%);
+  height: min(780px, 94vh);
+  min-height: 500px;
+  margin: 3vh auto;
+  background: white;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 10px 40px #17203315;
+  flex-direction: column;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 17px 22px;
+  border-bottom: 1px solid #e5eaf0;
+}
+
+body.dark .header,
+body.dark .inputRow {
+  border-color: #39465b;
+}
+
+.logo {
+  font-size: 21px;
+  font-weight: 800;
+}
+
+.logo span { color: #3985ed; }
+
+.header small { color: #8993a5; }
+
+.headerControls {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+select {
+  padding: 9px;
+  border: 1px solid #dce2eb;
+  border-radius: 9px;
+  background: white;
+}
+
+.secondary { background: #64748b; }
+.danger { background: #e34d59; }
+.profileBtn { background: #805ad5; }
+
+#chatBox {
+  flex: 1;
+  overflow-y: auto;
+  padding: 22px;
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+body.dark #chatBox { background: #141d2c; }
+
+.bubble {
+  max-width: 75%;
+  padding: 12px 15px;
+  border-radius: 14px;
+  background: #e6edf6;
+  color: #202938;
+  overflow-wrap: anywhere;
+}
+
+body.dark .bubble {
+  background: #29364a;
+  color: white;
+}
+
+.bubble.me {
+  align-self: flex-end;
+  background: #3985ed;
+  color: white;
+  border-bottom-right-radius: 4px;
+}
+
+.bubble.other {
+  align-self: flex-start;
+  border-bottom-left-radius: 4px;
+}
+
+.username {
+  font-size: 12px;
+  font-weight: bold;
+  margin-bottom: 5px;
+  opacity: .8;
+}
+
+.messageText {
+  white-space: pre-wrap;
+  line-height: 1.45;
+}
+
+.messageText.html {
+  white-space: normal;
+  overflow-x: auto;
+}
+
+.messageText.html a { color: inherit; text-decoration: underline; }
+.messageText.html img,
+.messageText.html video { max-width: 100%; height: auto; }
+.messageText.html table { border-collapse: collapse; }
+.messageText.html td,
+.messageText.html th { border: 1px solid #8884; padding: 4px 8px; }
+.messageText.html > :first-child { margin-top: 0; }
+.messageText.html > :last-child { margin-bottom: 0; }
+
+.time {
+  font-size: 10px;
+  opacity: .65;
+  text-align: right;
+  margin-top: 7px;
+}
+
+.messageActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 7px;
+  margin-top: 5px;
+}
+
+.messageActions button {
+  padding: 4px 7px;
+  font-size: 11px;
+  background: #00000025;
+}
+
+.inputRow {
+  display: flex;
+  padding: 16px;
+  gap: 10px;
+  border-top: 1px solid #e5eaf0;
+}
+
+#messageInput {
+  flex: 1;
+  min-width: 0;
+  padding: 13px 15px;
+  border: 1px solid #dce2eb;
+  border-radius: 10px;
+  outline: none;
+  font-size: 15px;
+}
+
+#sendBtn { min-width: 85px; }
+
+#status {
+  padding: 7px 20px;
+  font-size: 12px;
+  color: #8993a5;
+  min-height: 29px;
+}
+
+.empty {
+  text-align: center;
+  color: #8993a5;
+  margin: auto;
+}
+
+body.dark input,
+body.dark select {
+  background: #101827;
+  color: white;
+  border-color: #39465b;
+}
+
+@media(max-width:600px) {
+  #chatContainer {
+    width: 100%;
+    height: 100dvh;
+    min-height: 0;
+    margin: 0;
+    border-radius: 0;
+  }
+
+  .header {
+    padding: 12px;
+    align-items: flex-start;
+  }
+
+  .headerControls { max-width: 65%; }
+
+  .headerControls button,
+  .headerControls select {
+    font-size: 11px;
+    padding: 8px;
+  }
+
+  #chatBox { padding: 13px; }
+  .bubble { max-width: 88%; }
+}
+</style>
+</head>
+
+<body>
+
+<div id="authScreen">
+  <h1 id="authTitle">Welcome back!</h1>
+  <div class="subtitle">Sign in to enter the chat</div>
+
+  <input id="emailInput" type="email"
+    placeholder="Email address" autocomplete="email">
+
+  <input id="passwordInput" type="password"
+    placeholder="Password" autocomplete="current-password">
+
+  <button type="button" id="mainAuthBtn">Sign In</button>
+
+  <div class="toggle-text" id="toggleViewRow">
+    Don't have an account?
+    <span id="switchAuthLink">Sign Up</span>
+  </div>
+</div>
+
+<div id="chatContainer">
+
+  <div class="header">
+    <div>
+      <div class="logo">Green<span>Chat</span></div>
+      <small id="userLabel">Welcome!</small>
+    </div>
+
+    <div class="headerControls">
+      <select id="roomSelect">
+        <option value="general">Main</option>
+        <option value="gaming">Minecraft</option>
+        <option value="random">Other</option>
+      </select>
+
+      <button type="button" class="profileBtn" id="changeNameBtn">
+        Edit name
+      </button>
+
+      <button type="button" class="secondary" id="darkModeBtn">
+        🌙
+      </button>
+
+      <button type="button" class="danger" id="logoutBtn">
+        Logout
+      </button>
+    </div>
+  </div>
+
+  <div id="status">Connected to chat</div>
+
+  <div id="chatBox">
+    <div class="empty">Loading messages...</div>
+  </div>
+
+  <div class="inputRow">
+    <input id="messageInput"
+      placeholder="Type a message... (HTML works!)" maxlength="3000">
+
+    <button type="button" id="sendBtn">Send ➤</button>
+  </div>
+</div>
+
+<audio id="notifSound"
+  src="https://notificationsounds.com/storage/sounds/file-sounds-1150-pristine.mp3"
+  preload="auto"></audio>
+
+<script type="module">
+
+import { initializeApp }
+  from "https://www.gstatic.com/firebasejs/9.6.1/firebase-app.js";
+
+import {
+  getDatabase,
+  ref,
+  push,
+  query,
+  limitToLast,
+  onValue,
+  remove,
+  update,
+  get,
+  set
+} from "https://www.gstatic.com/firebasejs/9.6.1/firebase-database.js";
+
+import {
+  getAuth,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signOut,
+  onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/9.6.1/firebase-auth.js";
+
+
+// FIREBASE SETTINGS
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDwDe910zdnwDi8Cns-AFkCMZbxXzddJuA",
+  authDomain: "server-bc966.firebaseapp.com",
+  databaseURL: "https://server-bc966-default-rtdb.firebaseio.com",
+  projectId: "server-bc966",
+  storageBucket: "server-bc966.firebasestorage.app",
+  messagingSenderId: "658451047484",
+  appId: "1:658451047484:web:38d3fa3cd5b969b9d6cf39",
+  measurementId: "G-G9C9095FEH"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+const auth = getAuth(app);
+
+const $ = id => document.getElementById(id);
+
+
+// ELEMENTS
+
+const authScreen = $("authScreen");
+const chatContainer = $("chatContainer");
+const authTitle = $("authTitle");
+const emailInput = $("emailInput");
+const passwordInput = $("passwordInput");
+const mainAuthBtn = $("mainAuthBtn");
+const toggleViewRow = $("toggleViewRow");
+const userLabel = $("userLabel");
+const chatBox = $("chatBox");
+const messageInput = $("messageInput");
+const sendBtn = $("sendBtn");
+const roomSelect = $("roomSelect");
+const status = $("status");
+
+
+// VARIABLES
+
+let currentUser = null;
+let displayName = "";
+let currentRoom = "general";
+let isSignUpMode = false;
+let unsubscribeMessages = null;
+
+
+// DARK MODE
+
+let darkMode = localStorage.getItem("darkMode") === "true";
+
+if (darkMode) {
+  document.body.classList.add("dark");
+  $("darkModeBtn").textContent = "☀️";
+}
+
+$("darkModeBtn").onclick = () => {
+  darkMode = !darkMode;
+
+  document.body.classList.toggle("dark", darkMode);
+
+  localStorage.setItem("darkMode", String(darkMode));
+
+  $("darkModeBtn").textContent =
+    darkMode ? "☀️" : "🌙";
+};
+
+
+// SIGN IN / SIGN UP
+
+function setAuthMode(signUp) {
+  isSignUpMode = signUp;
+
+  authTitle.textContent =
+    signUp ? "Create Account" : "Welcome back!";
+
+  mainAuthBtn.textContent =
+    signUp ? "Create Account" : "Sign In";
+
+  toggleViewRow.replaceChildren();
+
+  toggleViewRow.append(
+    document.createTextNode(
+      signUp
+        ? "Already have an account? "
+        : "Don't have an account? "
+    )
+  );
+
+  const link = document.createElement("span");
+
+  link.textContent = signUp ? "Sign In" : "Sign Up";
+
+  link.onclick = () => setAuthMode(!isSignUpMode);
+
+  toggleViewRow.append(link);
+}
+
+$("switchAuthLink").onclick = () => setAuthMode(true);
+
+
+mainAuthBtn.onclick = async () => {
+  const email = emailInput.value.trim();
+  const password = passwordInput.value;
+
+  if (!email || !password) {
+    alert("Please enter your email and password.");
+    return;
+  }
+
+  if (password.length < 6) {
+    alert("Your password must be at least 6 characters.");
+    return;
+  }
+
+  mainAuthBtn.disabled = true;
+
+  try {
+    if (isSignUpMode) {
+      await createUserWithEmailAndPassword(
+        auth, email, password
+      );
+    } else {
+      await signInWithEmailAndPassword(
+        auth, email, password
+      );
+    }
+
+  } catch (error) {
+    alert("Login error: " + error.message);
+
+  } finally {
+    mainAuthBtn.disabled = false;
+  }
+};
+
+
+// DISPLAY NAME
+
+async function loadDisplayName(user) {
+  const nameRef = ref(
+    db,
+    "users/" + user.uid + "/displayName"
+  );
+
+  const snapshot = await get(nameRef);
+
+  if (snapshot.exists() &&
+      typeof snapshot.val() === "string") {
+
+    displayName = snapshot.val();
+
+  } else {
+    displayName =
+      (user.email || "User").split("@")[0].slice(0, 24);
+
+    await set(nameRef, displayName);
+  }
+
+  userLabel.textContent =
+    "Logged in as " + displayName;
+}
+
+
+$("changeNameBtn").onclick = async () => {
+  if (!auth.currentUser) {
+    alert("Please sign in first.");
+    return;
+  }
+
+  const newName = prompt(
+    "Choose your new display name:",
+    displayName
+  );
+
+  if (newName === null) return;
+
+  const cleanName = newName.trim();
+
+  if (cleanName.length < 2 || cleanName.length > 24) {
+    alert("Your name must be between 2 and 24 characters.");
+    return;
+  }
+
+  try {
+    await set(
+      ref(db, "users/" + auth.currentUser.uid + "/displayName"),
+      cleanName
+    );
+
+    displayName = cleanName;
+
+    userLabel.textContent = "Logged in as " + displayName;
+
+    status.textContent = "Display name updated!";
+
+    loadMessages();
+
+  } catch (error) {
+    alert("Could not change your name: " + error.message);
+  }
+};
+
+
+// STOP OLD MESSAGE LISTENER
+
+function stopMessages() {
+  if (unsubscribeMessages) {
+    unsubscribeMessages();
+    unsubscribeMessages = null;
+  }
+}
+
+
+// LOAD MESSAGES
+
+function loadMessages() {
+  stopMessages();
+
+  chatBox.replaceChildren();
+
+  status.textContent = "Loading " + currentRoom + "...";
+
+  const messagesQuery = query(
+    ref(db, "messages/" + currentRoom),
+    limitToLast(100)
+  );
+
+  let firstLoad = true;
+
+  unsubscribeMessages = onValue(
+    messagesQuery,
+
+    snapshot => {
+      if (!auth.currentUser) return;
+
+      const previousCount =
+        chatBox.querySelectorAll(".bubble").length;
+
+      chatBox.replaceChildren();
+
+      if (!snapshot.exists()) {
+        const empty = document.createElement("div");
+
+        empty.className = "empty";
+        empty.textContent = "No messages yet. Start chatting!";
+
+        chatBox.appendChild(empty);
+
+      } else {
+        const messages = [];
+
+        snapshot.forEach(child => {
+          messages.push({
+            id: child.key,
+            data: child.val()
+          });
+        });
+
+        messages.sort(
+          (a, b) => (a.data.time || 0) - (b.data.time || 0)
+        );
+
+        messages.forEach(item => {
+          addMessageBubble(item.id, item.data);
+        });
+
+        if (!firstLoad && messages.length > previousCount) {
+          const latest = messages[messages.length - 1];
+
+          if (latest.data.uid !== auth.currentUser.uid) {
+            $("notifSound").play().catch(() => {});
+          }
+        }
+      }
+
+      firstLoad = false;
+
+      status.textContent = "Connected • " + currentRoom;
+
+      chatBox.scrollTop = chatBox.scrollHeight;
+    },
+
+    error => {
+      status.textContent = "Chat error: " + error.message;
+      console.error("Message loading error:", error);
+    }
+  );
+}
+
+
+// HTML MESSAGES (sanitized so scripts can't run)
+
+const ALLOWED_TAGS = new Set([
+  "a","abbr","b","big","blockquote","br","button","caption","center",
+  "code","col","colgroup","dd","del","details","div","dl","dt","em",
+  "figcaption","figure","font","h1","h2","h3","h4","h5","h6","hr","i",
+  "img","ins","kbd","label","li","mark","marquee","ol","p","pre","progress",
+  "meter","q","s","samp","small","span","strike","strong","sub","summary",
+  "sup","table","tbody","td","tfoot","th","thead","tr","tt","u","ul",
+  "video","audio","source"
+]);
+
+const ALLOWED_ATTRS = new Set([
+  "href","src","alt","title","width","height","colspan","rowspan","style",
+  "color","size","face","align","open","value","max","min","controls",
+  "loop","muted","type","target","start","reversed","behavior","direction",
+  "download"
+]);
+
+function looksLikeHtml(text) {
+  return /<\/?[a-z][a-z0-9]*(\s[^>]*)?\/?>/i.test(text);
+}
+
+function safeUrl(value, allowDataImage, allowDownloadData) {
+  const v = value.trim().replace(/[\u0000-\u001f\s]/g, "");
+
+  // data: links are only allowed on <a download> links, so clicking
+  // saves a file instead of opening the data in the page.
+  if (allowDownloadData &&
+      /^data:[a-z0-9.+-]+\/[a-z0-9.+-]+(;[a-z0-9=._-]+)*,/i.test(v)) {
+    return true;
+  }
+
+  if (/^https?:\/\//i.test(v)) return true;
+  if (/^(mailto:|#)/i.test(v)) return true;
+  if (allowDataImage && /^data:image\/(png|jpe?g|gif|webp);/i.test(v)) {
+    return true;
+  }
+
+  return false;
+}
+
+function cleanStyle(style) {
+  return style
+    .split(";")
+    .map(rule => rule.trim())
+    .filter(rule => {
+      if (!rule) return false;
+
+      const lower = rule.toLowerCase();
+
+      if (/url\s*\(|expression|javascript|@import|behavior|binding/.test(lower)) {
+        return false;
+      }
+
+      if (/^position\s*:\s*(fixed|absolute|sticky)/.test(lower)) {
+        return false;
+      }
+
+      if (/^z-index/.test(lower)) return false;
+
+      return true;
+    })
+    .join("; ");
+}
+
+function sanitizeHtml(html) {
+  const doc = new DOMParser().parseFromString(
+    "<body>" + html + "</body>",
+    "text/html"
+  );
+
+  const output = document.createDocumentFragment();
+
+  function clean(node, parent) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      parent.appendChild(document.createTextNode(node.textContent));
+      return;
+    }
+
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+
+    const tag = node.tagName.toLowerCase();
+
+    // Unknown or dangerous tags are dropped but their text is kept
+    // (except script/style/etc., which are removed entirely).
+    if (!ALLOWED_TAGS.has(tag)) {
+      if (/^(script|style|iframe|object|embed|link|meta|form|input|textarea|select|svg|math|base|template|noscript)$/.test(tag)) {
+        return;
+      }
+
+      node.childNodes.forEach(child => clean(child, parent));
+      return;
+    }
+
+    const el = document.createElement(tag);
+
+    for (const attr of Array.from(node.attributes)) {
+      const name = attr.name.toLowerCase();
+
+      if (name.startsWith("on") || !ALLOWED_ATTRS.has(name)) continue;
+
+      if (name === "href" &&
+          !safeUrl(attr.value, false, node.hasAttribute("download"))) continue;
+      if (name === "src" && !safeUrl(attr.value, true)) continue;
+
+      if (name === "style") {
+        const cleaned = cleanStyle(attr.value);
+        if (cleaned) el.setAttribute("style", cleaned);
+        continue;
+      }
+
+      el.setAttribute(name, attr.value);
+    }
+
+    if (tag === "a") {
+      el.setAttribute("rel", "noopener noreferrer");
+
+      if (!el.hasAttribute("download")) {
+        el.setAttribute("target", "_blank");
+      } else {
+        el.removeAttribute("target");
+      }
+    }
+
+    // Buttons in messages are just for looks.
+    if (tag === "button") el.type = "button";
+
+    node.childNodes.forEach(child => clean(child, el));
+    parent.appendChild(el);
+  }
+
+  doc.body.childNodes.forEach(child => clean(child, output));
+
+  return output;
+}
+
+
+// DISPLAY MESSAGE
+
+function addMessageBubble(id, data) {
+  const mine = data.uid === auth.currentUser?.uid;
+
+  const bubble = document.createElement("div");
+
+  bubble.className =
+    "bubble " + (mine ? "me" : "other");
+
+  const username = document.createElement("div");
+
+  username.className = "username";
+  username.textContent =
+    data.displayName || data.user || "Unknown";
+
+  const text = document.createElement("div");
+
+  text.className = "messageText";
+
+  const rawText = data.text || "";
+
+  if (looksLikeHtml(rawText)) {
+    text.classList.add("html");
+    text.appendChild(sanitizeHtml(rawText));
+  } else {
+    text.textContent = rawText;
+  }
+
+  const time = document.createElement("div");
+
+  time.className = "time";
+
+  time.textContent =
+    new Date(data.time || Date.now()).toLocaleTimeString(
+      [],
+      { hour: "2-digit", minute: "2-digit" }
+    ) + (data.edited ? " • edited" : "");
+
+  bubble.append(username, text, time);
+
+  if (mine) {
+    const actions = document.createElement("div");
+
+    actions.className = "messageActions";
+
+    const editButton = document.createElement("button");
+
+    editButton.textContent = "✏️ Edit";
+
+    editButton.onclick = () => {
+      editMessage(id, data.text);
+    };
+
+    const deleteButton = document.createElement("button");
+
+    deleteButton.textContent = "🗑️ Delete";
+
+    deleteButton.onclick = () => {
+      deleteMessage(id);
+    };
+
+    actions.append(editButton, deleteButton);
+
+    bubble.appendChild(actions);
+  }
+
+  chatBox.appendChild(bubble);
+}
+
+
+// SEND MESSAGE - IMPROVED
+
+let sendingMessage = false;
+
+async function sendMessage() {
+  const message = messageInput.value.trim();
+
+  // Don't silently fail if something is missing.
+  if (!message) {
+    status.textContent = "Type a message first.";
+    messageInput.focus();
+    return;
+  }
+
+  const user = auth.currentUser;
+
+  if (!user) {
+    status.textContent = "You are not signed in. Please sign in again.";
+    alert("Please sign in again before sending a message.");
+    return;
+  }
+
+  if (sendingMessage) return;
+
+  if (message.length > 3000) {
+    alert("Messages must be under 3000 characters.");
+    return;
+  }
+
+  sendingMessage = true;
+
+  sendBtn.disabled = true;
+  sendBtn.textContent = "Sending...";
+
+  status.textContent = "Sending message...";
+
+  try {
+    const messageData = {
+      uid: user.uid,
+      displayName: displayName || "User",
+      text: message,
+      time: Date.now(),
+      edited: false
+    };
+
+    const messagesRef = ref(
+      db,
+      "messages/" + currentRoom
+    );
+
+    await push(messagesRef, messageData);
+
+    messageInput.value = "";
+
+    status.textContent = "Message sent!";
+
+    messageInput.focus();
+
+  } catch (error) {
+    console.error("SEND MESSAGE ERROR:", error);
+
+    status.textContent =
+      "Send failed: " + error.message;
+
+    alert(
+      "Your message could not be sent.\n\n" +
+      "Error: " + error.message +
+      "\n\nCode: " + (error.code || "Unknown")
+    );
+
+  } finally {
+    sendingMessage = false;
+
+    sendBtn.disabled = false;
+    sendBtn.textContent = "Send ➤";
+  }
+}
+
+
+// SEND BUTTON AND ENTER KEY
+
+sendBtn.addEventListener("click", sendMessage);
+
+messageInput.addEventListener("keydown", event => {
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    sendMessage();
+  }
+});
+
+
+// EDIT MESSAGE
+
+async function editMessage(id, oldText) {
+  const newText = prompt("Edit your message:", oldText);
+
+  if (newText === null) return;
+
+  const cleanText = newText.trim();
+
+  if (!cleanText) {
+    alert("Message cannot be empty.");
+    return;
+  }
+
+  if (cleanText.length > 3000) {
+    alert("Message is too long.");
+    return;
+  }
+
+  try {
+    await update(
+      ref(db, "messages/" + currentRoom + "/" + id),
+      {
+        text: cleanText,
+        edited: true
+      }
+    );
+
+  } catch (error) {
+    alert("Could not edit message: " + error.message);
+  }
+}
+
+
+// DELETE MESSAGE
+
+async function deleteMessage(id) {
+  if (!confirm("Are you sure you want to delete this message?")) {
+    return;
+  }
+
+  try {
+    await remove(
+      ref(db, "messages/" + currentRoom + "/" + id)
+    );
+
+  } catch (error) {
+    alert("Could not delete message: " + error.message);
+  }
+}
+
+
+// CHANGE CHAT ROOM
+
+roomSelect.onchange = () => {
+  currentRoom = roomSelect.value;
+
+  if (auth.currentUser) {
+    loadMessages();
+  }
+};
+
+
+// LOG OUT
+
+$("logoutBtn").onclick = async () => {
+  stopMessages();
+
+  try {
+    await signOut(auth);
+
+  } catch (error) {
+    alert("Logout error: " + error.message);
+  }
+};
+
+
+// CHECK LOGIN STATUS
+
+onAuthStateChanged(auth, async user => {
+  stopMessages();
+
+  if (user) {
+    currentUser = user;
+
+    authScreen.style.display = "none";
+    chatContainer.style.display = "flex";
+
+    status.textContent = "Loading your account...";
+
+    try {
+      await loadDisplayName(user);
+
+      // Make sure this is still the signed-in account.
+      if (auth.currentUser?.uid !== user.uid) return;
+
+      currentRoom = roomSelect.value;
+
+      loadMessages();
+
+    } catch (error) {
+      status.textContent = "Unable to load profile.";
+
+      alert("Firebase error: " + error.message);
+    }
+
+  } else {
+    currentUser = null;
+    displayName = "";
+
+    chatContainer.style.display = "none";
+    authScreen.style.display = "block";
+
+    chatBox.replaceChildren();
+
+    userLabel.textContent = "";
+    status.textContent = "Signed out.";
+  }
+});
+
+</script>
+</body>
+</html>
