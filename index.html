@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#121212">
+  <meta name="theme-color" id="theme-color" content="#121212">
   <title>VAV File Viewer</title>
   <link rel="manifest" href="manifest.json">
-  <link rel="icon" href="icon-192.png">
+  <link rel="icon" id="favicon" href="icon-192.png">
   <link rel="apple-touch-icon" href="icon-192.png">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <style>
@@ -59,17 +59,38 @@
     #loading { position: fixed; inset: 0; z-index: 1500; display: none; align-items: center; justify-content: center; background: rgba(18,18,18,.8); }
     #loading.show { display: flex; }
     .spinner { width: 38px; height: 38px; border: 4px solid #333; border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+    header img { object-fit: cover; }
+    a.btn { text-decoration: none; display: inline-block; }
+    #welcome { overflow: auto; justify-content: flex-start; padding-top: 12vh; }
+    #library-wrap { width: min(760px, 100%); margin-top: 18px; }
+    #library-wrap h3 { margin: 0 0 10px; font-size: .9rem; color: var(--muted); font-weight: 600; text-align: left; }
+    #library { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px; }
+    .card { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 8px 10px; cursor: pointer; text-align: center; color: var(--text); }
+    .card:hover { border-color: var(--accent); }
+    .card img { width: 64px; height: 64px; border-radius: 14px; object-fit: cover; display: block; margin: 0 auto 8px; }
+    .card b { display: block; font-size: .85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .card small { color: var(--muted); font-size: .72rem; }
+    .card .x { position: absolute; top: 4px; right: 4px; padding: 0 6px; line-height: 20px; border-radius: 10px; font-size: .75rem; background: transparent; border: 0; color: var(--muted); }
+    .card .x:hover { color: #ff5252; background: #2a2a2a; }
+    #problems { position: fixed; inset: 0; z-index: 1800; background: rgba(0,0,0,.7); display: flex; align-items: center; justify-content: center; padding: 20px; }
+    #problems[hidden] { display: none; }
+    .pcard { background: var(--panel); border: 1px solid #ff5252; border-radius: 14px; padding: 22px; width: min(520px, 100%); max-height: 85vh; overflow: auto; }
+    .pcard h3 { margin: 0 0 6px; color: #ff5252; }
+    .pcard p { margin: 0 0 10px; color: var(--muted); font-size: .85rem; word-break: break-all; }
+    .pcard ul { margin: 0 0 16px; padding-left: 20px; font-size: .9rem; line-height: 1.5; }
+    .pactions { display: flex; gap: 10px; justify-content: flex-end; }
     @keyframes spin { to { transform: rotate(360deg); } }
   </style>
 </head>
 <body>
   <header id="header">
-    <img src="icon-192.png" alt="">
+    <img id="app-icon" src="icon-192.png" alt="">
     <div class="header-info">
       <h1>VAV App Viewer</h1>
       <p id="file-name">No file loaded</p>
     </div>
     <label class="btn primary" for="file-input">Open…</label>
+    <a class="btn" href="builder.html" title="Package an app as .vav">Builder</a>
     <input id="file-input" type="file" accept=".vav,.zip">
     <button id="btn-reload" title="Reload app" disabled>↻</button>
     <button id="btn-fullscreen" title="Fullscreen (F11)">⛶</button>
@@ -80,7 +101,24 @@
   <div id="welcome">
     <img src="icon-512.png" alt="">
     <h2>Open a .vav app</h2>
-    <p>Drag a .vav file anywhere onto this window, use <b>Open…</b>, or open one directly from your file manager once the app is installed.</p>
+    <p>Drag a .vav file anywhere onto this window, use <b>Open…</b>, or open one from your file manager once installed.</p>
+    <a class="btn" href="builder.html">Create a .vav with the Builder</a>
+    <div id="library-wrap" hidden>
+      <h3>Your apps</h3>
+      <div id="library"></div>
+    </div>
+  </div>
+
+  <div id="problems" role="dialog" aria-modal="true" hidden>
+    <div class="pcard">
+      <h3>This file can’t be opened</h3>
+      <p id="p-file"></p>
+      <ul id="p-list"></ul>
+      <div class="pactions">
+        <a class="btn primary" href="builder.html">Open the VAV Builder</a>
+        <button id="p-close" type="button">Close</button>
+      </div>
+    </div>
   </div>
 
   <iframe id="app-frame" title="VAV App Output"
@@ -88,6 +126,7 @@
   <div id="drop">Drop .vav file to open</div>
   <div id="loading"><div class="spinner"></div></div>
 
+  <script src="vav-spec.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

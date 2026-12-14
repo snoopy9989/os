@@ -1,5 +1,5 @@
-const CACHE_NAME = 'vav-app-v2';
-const CORE = ['./', './index.html', './app.js', './manifest.json', './icon-192.png', './icon-512.png'];
+const CACHE_NAME = 'vav-app-v3';
+const CORE = ['./', './index.html', './builder.html', './app.js', './vav-spec.js', './manifest.json', './icon-192.png', './icon-512.png'];
 const JSZIP = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
 self.addEventListener('install', (event) => {

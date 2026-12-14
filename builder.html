@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#121212">
+  <title>VAV Builder</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon-192.png">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="vav-spec.js"></script>
+  <style>
+    :root { --bg:#121212; --panel:#1a1a1a; --line:#333; --accent:#00e676; --text:#fff; --muted:#9a9a9a; }
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); margin: 0; }
+    .wrap { max-width: 720px; margin: 0 auto; padding: 20px 16px 60px; }
+    h1 { font-size: 1.3rem; margin: 0; }
+    h2 { font-size: 1rem; margin: 26px 0 10px; color: var(--accent); }
+    .top { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+    .top img { width: 36px; height: 36px; border-radius: 50%; }
+    .top a { margin-left: auto; }
+    p.hint { color: var(--muted); font-size: .85rem; margin: 4px 0 10px; }
+    label.f { display: block; margin-bottom: 12px; font-size: .85rem; color: var(--muted); }
+    label.f span.req { color: #ff5252; }
+    input[type=text], textarea, select {
+      width: 100%; margin-top: 4px; padding: 9px 10px; background: #0e0e0e; color: var(--text);
+      border: 1px solid #444; border-radius: 8px; font: inherit; font-size: .95rem;
+    }
+    textarea { resize: vertical; min-height: 64px; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 520px) { .row { grid-template-columns: 1fr; } }
+    button, .btn { background: #2a2a2a; color: #fff; border: 1px solid #444; border-radius: 8px; padding: 8px 14px; font: inherit; font-size: .85rem; cursor: pointer; text-decoration: none; display: inline-block; }
+    button:hover, .btn:hover { background: #353535; }
+    .primary { background: var(--accent); color: #000; border-color: var(--accent); font-weight: 700; padding: 11px 18px; font-size: .95rem; }
+    .primary:hover { background: #33ff99; }
+    #zone { border: 2px dashed #444; border-radius: 12px; padding: 18px; text-align: center; color: var(--muted); font-size: .9rem; }
+    #zone.over { border-color: var(--accent); color: var(--accent); }
+    #zone .btns { margin-top: 10px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+    #files { margin-top: 10px; max-height: 220px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+    #files:empty { display: none; }
+    .file { display: flex; align-items: center; gap: 8px; padding: 5px 10px; font-size: .82rem; border-bottom: 1px solid #222; }
+    .file:last-child { border-bottom: 0; }
+    .file span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .file button { padding: 0 8px; background: transparent; border: 0; color: var(--muted); }
+    .file button:hover { color: #ff5252; }
+    .iconrow { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+    #iconPrev { width: 96px; height: 96px; border-radius: 22px; background: #0e0e0e; border: 1px solid #444; object-fit: cover; }
+    .iconbtns { display: flex; flex-direction: column; gap: 8px; }
+    #errors { margin-top: 18px; padding: 12px 16px 12px 32px; border: 1px solid #ff5252; border-radius: 10px; color: #ff8a80; font-size: .88rem; line-height: 1.5; }
+    #errors:empty { display: none; }
+    #ok { margin-top: 14px; color: var(--accent); font-size: .9rem; }
+    input[type=file] { display: none; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <img src="icon-192.png" alt="">
+    <h1>VAV Builder</h1>
+    <a class="btn" href="index.html">← Viewer</a>
+  </div>
+  <p class="hint">Package a web app as a <b>.vav</b> file with the info the viewer requires: a name, version, author, description and an icon.</p>
+
+  <h2>1. App files</h2>
+  <div id="zone">
+    Drop your HTML file(s) or an existing .vav / .zip here
+    <div class="btns">
+      <button type="button" id="addFiles">Add files…</button>
+      <button type="button" id="addFolder">Add folder…</button>
+    </div>
+  </div>
+  <input type="file" id="inFiles" multiple>
+  <input type="file" id="inFolder" webkitdirectory>
+  <div id="files"></div>
+  <label class="f" style="margin-top:12px">Entry file (opens first) <span class="req">*</span>
+    <select id="main"></select>
+  </label>
+
+  <h2>2. Info</h2>
+  <div class="row">
+    <label class="f">Name <span class="req">*</span><input type="text" id="name" maxlength="40" placeholder="Link Gate"></label>
+    <label class="f">ID <span class="req">*</span><input type="text" id="id" maxlength="64" placeholder="link-gate"></label>
+  </div>
+  <div class="row">
+    <label class="f">Version <span class="req">*</span><input type="text" id="version" value="1.0.0"></label>
+    <label class="f">Author <span class="req">*</span><input type="text" id="author" maxlength="60"></label>
+  </div>
+  <label class="f">Description <span class="req">*</span><textarea id="description" maxlength="200" placeholder="What does this app do?"></textarea></label>
+  <label class="f">Theme colour (optional)<input type="text" id="themeColor" placeholder="#0f172a"></label>
+
+  <h2>3. Icon <span class="req" style="color:#ff5252">*</span></h2>
+  <p class="hint">Any image is cropped to a 256×256 square PNG. Or generate a simple one from the app name.</p>
+  <div class="iconrow">
+    <img id="iconPrev" alt="Icon preview">
+    <div class="iconbtns">
+      <button type="button" id="pickIcon">Choose image…</button>
+      <button type="button" id="genIcon">Generate from name</button>
+    </div>
+  </div>
+  <input type="file" id="inIcon" accept="image/*">
+
+  <div id="errors"></div>
+  <p style="margin-top:22px"><button type="button" class="primary" id="build">Build .vav</button></p>
+  <div id="ok"></div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const files = new Map();     // path -> Blob
+let iconBlob = null;
+let idEdited = false;
+
+// ---------- file handling ----------
+function stripWrapper(map) {
+  const paths = [...map.keys()];
+  const tops = new Set(paths.map((p) => p.split('/')[0]));
+  if (tops.size === 1 && paths.every((p) => p.includes('/'))) {
+    const root = [...tops][0] + '/';
+    return new Map(paths.map((p) => [p.slice(root.length), map.get(p)]));
+  }
+  return map;
+}
+
+async function importZip(file) {
+  const zip = await JSZip.loadAsync(file);
+  let m = new Map();
+  for (const [p, o] of Object.entries(zip.files)) {
+    if (o.dir || p.startsWith('__MACOSX/') || p.endsWith('.DS_Store')) continue;
+    m.set(p.replace(/^\.?[\/\\]+/, ''), await o.async('blob'));
+  }
+  m = stripWrapper(m);
+
+  let meta = null, legacy = null;
+  if (m.has('vav.json')) { try { meta = JSON.parse(await m.get('vav.json').text()); } catch (e) {} m.delete('vav.json'); }
+  else {
+    const l = m.get('name.json') || m.get('manifest.json');
+    if (l) { try { legacy = JSON.parse(await l.text()); } catch (e) {} }
+  }
+  m.forEach((b, p) => files.set(p, b));
+
+  if (meta) {
+    for (const k of ['name', 'id', 'version', 'author', 'description', 'themeColor']) if (meta[k]) $(k).value = meta[k];
+    if (meta.id) idEdited = true;
+    if (meta.main) $('main').dataset.want = meta.main;
+    if (meta.icon && m.has(meta.icon)) { await setIcon(m.get(meta.icon)); files.delete(meta.icon); }
+  } else if (legacy) {
+    if (legacy.name || legacy.short_name) $('name').value = legacy.name || legacy.short_name;
+    const want = legacy.main || legacy.index || legacy.start_url;
+    if (want) $('main').dataset.want = String(want).replace(/^\.?\//, '');
+  }
+}
+
+async function addFiles(list, fromFolder) {
+  for (const f of list) {
+    if (/\.(vav|zip)$/i.test(f.name) && !fromFolder) {
+      try { await importZip(f); continue; } catch (e) { /* not a zip → treat as a plain file */ }
+    }
+    let path = f.webkitRelativePath || f.name;
+    if (fromFolder && f.webkitRelativePath) path = f.webkitRelativePath.split('/').slice(1).join('/');
+    if (path) files.set(path, f);
+  }
+  if (!$('name').value) {
+    const h = [...files.keys()].find((p) => /\.html?$/i.test(p));
+    if (h) { const t = (await files.get(h).text().catch(() => '')).match(/<title>([^<]{1,40})<\/title>/i); if (t) $('name').value = t[1].trim(); }
+  }
+  syncId(); renderFiles();
+}
+
+function renderFiles() {
+  const box = $('files'); box.textContent = '';
+  [...files.keys()].sort().forEach((p) => {
+    const row = document.createElement('div'); row.className = 'file';
+    const s = document.createElement('span'); s.textContent = p;
+    const x = document.createElement('button'); x.type = 'button'; x.textContent = '✕'; x.title = 'Remove';
+    x.onclick = () => { files.delete(p); renderFiles(); };
+    row.append(s, x); box.append(row);
+  });
+  const sel = $('main'); const want = sel.dataset.want || sel.value;
+  sel.textContent = '';
+  const htmls = [...files.keys()].filter((p) => /\.html?$/i.test(p)).sort((a, b) => a.split('/').length - b.split('/').length);
+  htmls.forEach((p) => { const o = document.createElement('option'); o.value = p; o.textContent = p; sel.append(o); });
+  const pick = htmls.includes(want) ? want : (htmls.find((p) => p.toLowerCase() === 'index.html') || htmls[0]);
+  if (pick) sel.value = pick;
+  sel.dataset.want = '';
+}
+
+// ---------- fields ----------
+function syncId() { if (!idEdited) $('id').value = $('name').value ? VavSpec.slugify($('name').value) : ''; }
+$('name').addEventListener('input', syncId);
+$('id').addEventListener('input', () => { idEdited = true; });
+
+// ---------- icon ----------
+async function setIcon(blob) {
+  const bmp = await createImageBitmap(blob);
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d');
+  const s = Math.min(bmp.width, bmp.height);
+  g.drawImage(bmp, (bmp.width - s) / 2, (bmp.height - s) / 2, s, s, 0, 0, 256, 256);
+  iconBlob = await new Promise((r) => c.toBlob(r, 'image/png'));
+  $('iconPrev').src = URL.createObjectURL(iconBlob);
+}
+async function generateIcon() {
+  const name = $('name').value.trim() || 'App';
+  let h = 0; for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 256, 256);
+  grad.addColorStop(0, `hsl(${h},70%,48%)`); grad.addColorStop(1, `hsl(${(h + 40) % 360},70%,32%)`);
+  g.fillStyle = grad; g.fillRect(0, 0, 256, 256);
+  const words = name.split(/\s+/).filter(Boolean);
+  const text = (words.length > 1 ? words[0][0] + words[1][0] : name.slice(0, 2)).toUpperCase();
+  g.fillStyle = '#fff'; g.font = '700 120px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, 128, 138);
+  iconBlob = await new Promise((r) => c.toBlob(r, 'image/png'));
+  $('iconPrev').src = URL.createObjectURL(iconBlob);
+}
+
+// ---------- wiring ----------
+$('addFiles').onclick = () => $('inFiles').click();
+$('addFolder').onclick = () => $('inFolder').click();
+$('inFiles').onchange = (e) => { addFiles([...e.target.files], false); e.target.value = ''; };
+$('inFolder').onchange = (e) => { addFiles([...e.target.files], true); e.target.value = ''; };
+$('pickIcon').onclick = () => $('inIcon').click();
+$('inIcon').onchange = async (e) => { try { await setIcon(e.target.files[0]); } catch (x) { $('errors').textContent = 'That image could not be read.'; } e.target.value = ''; };
+$('genIcon').onclick = generateIcon;
+const zone = $('zone');
+zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('over'); });
+zone.addEventListener('dragleave', () => zone.classList.remove('over'));
+zone.addEventListener('drop', (e) => { e.preventDefault(); zone.classList.remove('over'); addFiles([...e.dataTransfer.files], false); });
+window.addEventListener('dragover', (e) => e.preventDefault());
+window.addEventListener('drop', (e) => e.preventDefault());
+
+$('build').onclick = async () => {
+  const err = $('errors'); err.textContent = ''; $('ok').textContent = '';
+  const meta = {
+    vav: VavSpec.RULES.format,
+    id: $('id').value.trim(), name: $('name').value.trim(), version: $('version').value.trim(),
+    author: $('author').value.trim(), description: $('description').value.trim(),
+    main: $('main').value, icon: files.has('icon.png') ? '_vav/icon.png' : 'icon.png'
+  };
+  const tc = $('themeColor').value.trim(); if (tc) meta.themeColor = tc;
+
+  const problems = VavSpec.validate(meta, { has: (p) => files.has(p) || p === meta.icon && !!iconBlob });
+  if (!files.size) problems.unshift('Add at least one file (your HTML app).');
+  if (!iconBlob && !problems.some((p) => /icon/.test(p))) problems.push('Choose an icon or generate one.');
+  else if (!iconBlob) problems.push('An icon is required: choose an image or generate one.');
+  const uniq = [...new Set(problems)];
+  if (uniq.length) {
+    err.style.listStyle = 'disc';
+    uniq.forEach((t) => { const li = document.createElement('li'); li.textContent = t; err.append(li); });
+    return;
+  }
+  const zip = new JSZip();
+  files.forEach((b, p) => zip.file(p, b));
+  zip.file(meta.icon, iconBlob);
+  zip.file('vav.json', JSON.stringify(meta, null, 2));
+  const out = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(out); a.download = meta.id + '.vav';
+  document.body.append(a); a.click(); a.remove();
+  $('ok').textContent = `Built ${meta.id}.vav — open it in the viewer.`;
+};
+</script>
+</body>
+</html>

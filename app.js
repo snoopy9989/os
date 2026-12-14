@@ -21,16 +21,21 @@ const getMimeType = (name) => MIME[name.split('.').pop().toLowerCase()] || 'appl
 const $ = (id) => document.getElementById(id);
 const els = {
   header: $('header'), name: $('file-name'), frame: $('app-frame'), welcome: $('welcome'),
-  drop: $('drop'), loading: $('loading'), input: $('file-input'),
-  reload: $('btn-reload'), close: $('btn-close'), full: $('btn-fullscreen'), handle: $('handle')
+  drop: $('drop'), loading: $('loading'), input: $('file-input'), appIcon: $('app-icon'),
+  reload: $('btn-reload'), close: $('btn-close'), full: $('btn-fullscreen'), handle: $('handle'),
+  library: $('library'), libraryWrap: $('library-wrap'),
+  problems: $('problems'), pFile: $('p-file'), pList: $('p-list'), pClose: $('p-close'),
+  favicon: $('favicon'), theme: $('theme-color')
 };
 
-let currentFile = null;
-let activeBlobUrls = [];
+let current = null;          // { file, meta }
+let activeBlobUrls = [];     // blob URLs belonging to the running app
+let iconUrl = null;          // header/favicon icon of the running app
+let libUrls = [];            // blob URLs for library cards
 
 // Normalise a reference to a clean zip path, relative to baseDir ('' = zip root)
 function resolvePath(ref, baseDir = '') {
-  if (!ref || /^(data:|blob:|https?:|\/\/|#|mailto:|javascript:)/i.test(ref)) return null;
+  if (!ref || typeof ref !== 'string' || /^(data:|blob:|https?:|\/\/|#|mailto:|javascript:)/i.test(ref)) return null;
   let p = ref.split('#')[0].split('?')[0];
   try { p = decodeURIComponent(p); } catch (e) {}
   const parts = (p.startsWith('/') ? '' : baseDir).split('/').filter(Boolean);
@@ -42,11 +47,23 @@ function resolvePath(ref, baseDir = '') {
 }
 const dirOf = (path) => path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
 
-// ---------- Core: turn a .vav (zip) into a runnable HTML document ----------
-async function renderVavFile(file) {
-  const zip = await JSZip.loadAsync(file);
+class VavProblems extends Error {
+  constructor(list) { super(list[0]); this.list = list; }
+}
 
-  // 1. Collect files, skipping junk, stripping a single wrapper folder
+// ---------- Step 1: read + validate the package ----------
+async function readVav(file) {
+  let zip;
+  try {
+    zip = await JSZip.loadAsync(file);
+  } catch (e) {
+    const head = await file.slice(0, 256).text();
+    const isHtml = /^\s*(<!doctype html|<html|<head|<body)/i.test(head);
+    throw new VavProblems([isHtml
+      ? 'This is a plain HTML file, not a packaged .vav. Package it with the VAV Builder, which adds the required name, icon and other info.'
+      : 'This is not a valid .vav package (it is not a zip archive).']);
+  }
+
   let entries = {};
   for (const [path, obj] of Object.entries(zip.files)) {
     if (obj.dir || path.startsWith('__MACOSX/') || path.endsWith('.DS_Store')) continue;
@@ -57,31 +74,40 @@ async function renderVavFile(file) {
     const root = [...tops][0] + '/';
     entries = Object.fromEntries(Object.entries(entries).map(([p, o]) => [p.slice(root.length), o]));
   }
-  if (!Object.keys(entries).length) throw new Error('The .vav file is empty.');
+  if (!Object.keys(entries).length) throw new VavProblems(['The package is empty.']);
 
-  // 2. Find the entry HTML
-  let mainPath = null;
-  const metaEntry = entries['name.json'] || entries['manifest.json'];
-  if (metaEntry) {
-    try {
-      const meta = JSON.parse(await metaEntry.async('string'));
-      const cand = resolvePath(meta.main || meta.index || meta.start_url || '');
-      if (cand && entries[cand]) mainPath = cand;
-    } catch (e) { console.warn('Could not parse metadata:', e); }
+  if (!entries['vav.json']) {
+    throw new VavProblems(['Missing vav.json. Every .vav needs one with its name, version, author, description, icon and entry file. The VAV Builder can create it for you.']);
   }
-  if (!mainPath) {
-    const htmls = Object.keys(entries).filter((k) => /\.html?$/i.test(k));
-    mainPath = htmls.find((k) => k.toLowerCase() === 'index.html')
-      || htmls.sort((a, b) => a.split('/').length - b.split('/').length)[0];
+  let meta;
+  try { meta = JSON.parse(await entries['vav.json'].async('string')); }
+  catch (e) { throw new VavProblems(['vav.json is not valid JSON.']); }
+
+  const norm = (p) => resolvePath(p);
+  const problems = VavSpec.validate(meta, { has: (p) => !!entries[norm(p)] });
+
+  let iconBlob = null;
+  if (!problems.length) {
+    const raw = await entries[norm(meta.icon)].async('blob');
+    iconBlob = new Blob([raw], { type: getMimeType(meta.icon) });
+    if (!/\.svg$/i.test(meta.icon)) {
+      try {
+        const { w, h } = await VavSpec.imageSize(iconBlob);
+        if (Math.abs(w - h) > 1) problems.push(`The icon must be square (yours is ${w}×${h}).`);
+        else if (w < VavSpec.RULES.minIcon) problems.push(`The icon must be at least ${VavSpec.RULES.minIcon}×${VavSpec.RULES.minIcon} pixels (yours is ${w}×${h}).`);
+      } catch (e) { problems.push('The icon image could not be read.'); }
+    }
   }
-  if (!mainPath) throw new Error('No HTML entry point found inside .vav file.');
+  if (problems.length) throw new VavProblems(problems);
+  return { entries, meta, iconBlob, mainPath: norm(meta.main) };
+}
+
+// ---------- Step 2: turn the package into a runnable HTML document ----------
+async function buildHtml(entries, mainPath) {
   const baseDir = dirOf(mainPath);
-
-  // 3. Parse the HTML first so we know what's referenced
   const doc = new DOMParser().parseFromString(await entries[mainPath].async('string'), 'text/html');
 
-  // 4. Blob URLs: CSS rewritten first (url(), @import), then everything else
-  const blobs = {};            // zip path -> blob url
+  const blobs = {};
   const make = (data, path, type) => {
     const u = URL.createObjectURL(new Blob([data], { type: type || getMimeType(path) }));
     activeBlobUrls.push(u); return u;
@@ -99,14 +125,12 @@ async function renderVavFile(file) {
     if (path === mainPath || /\.css$/i.test(path)) continue;
     blobs[path] = make(await obj.async('blob'), path);
   }
-  // Two passes so CSS can reference other CSS
   for (let pass = 0; pass < 2; pass++) {
     for (const path of cssPaths) {
       blobs[path] = make(rewriteCss(await entries[path].async('string'), dirOf(path)), path, 'text/css');
     }
   }
 
-  // 5. Rewrite references in the HTML
   const ATTRS = ['src', 'href', 'poster', 'data', 'action'];
   doc.querySelectorAll(ATTRS.map((a) => `[${a}]`).join(',')).forEach((el) => {
     for (const a of ATTRS) {
@@ -125,12 +149,9 @@ async function renderVavFile(file) {
   doc.querySelectorAll('[style]').forEach((el) => { el.setAttribute('style', rewriteCss(el.getAttribute('style'), baseDir)); });
   doc.querySelectorAll('link[rel="manifest"], base').forEach((el) => el.remove());
 
-  // 6. Runtime interceptor: fetch / XHR / dynamic src & href inside the app
-  const lookup = {};
-  for (const [p, u] of Object.entries(blobs)) lookup[p] = u;
   const interceptor = doc.createElement('script');
   interceptor.textContent = `(function(){
-    var assets=${JSON.stringify(lookup)}, base=${JSON.stringify(baseDir)};
+    var assets=${JSON.stringify(blobs)}, base=${JSON.stringify(baseDir)};
     function res(r){
       if(typeof r!=='string'||/^(data:|blob:|https?:|\\/\\/|#)/i.test(r))return r;
       var p=r.split('#')[0].split('?')[0];try{p=decodeURIComponent(p)}catch(e){}
@@ -139,10 +160,7 @@ async function renderVavFile(file) {
       return assets[parts.join('/')]||r;
     }
     var of=window.fetch;
-    window.fetch=function(i,o){
-      if(typeof i==='string')i=res(i);else if(i&&i.url&&!(i instanceof Request&&0)){var n=res(i.url);if(n!==i.url)i=n}
-      return of.call(this,i,o);
-    };
+    window.fetch=function(i,o){ if(typeof i==='string')i=res(i); return of.call(this,i,o); };
     var ox=XMLHttpRequest.prototype.open;
     XMLHttpRequest.prototype.open=function(m,u){arguments[1]=res(String(u));return ox.apply(this,arguments)};
     var sa=Element.prototype.setAttribute;
@@ -158,16 +176,82 @@ async function renderVavFile(file) {
     window.Audio=function(s){return new OA(s?res(s):s)};window.Audio.prototype=OA.prototype;
   })();`;
   (doc.head || doc.documentElement).prepend(interceptor);
-
   return '<!DOCTYPE html>\n' + doc.documentElement.outerHTML;
 }
 
-// ---------- UI ----------
-function revokeAll() { activeBlobUrls.forEach((u) => URL.revokeObjectURL(u)); activeBlobUrls = []; }
+// ---------- Library (IndexedDB) ----------
+function openDb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('vav-library', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('apps', { keyPath: 'id' });
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function dbDo(mode, fn) {
+  const db = await openDb();
+  return new Promise((res, rej) => {
+    const t = db.transaction('apps', mode);
+    const req = fn(t.objectStore('apps'));
+    t.oncomplete = () => { db.close(); res(req && req.result); };
+    t.onerror = () => { db.close(); rej(t.error); };
+  });
+}
+async function saveToLibrary(meta, iconBlob, file) {
+  try {
+    await dbDo('readwrite', (s) => s.put({
+      id: meta.id, name: meta.name, version: meta.version, author: meta.author,
+      description: meta.description, icon: iconBlob, file: new Blob([file], { type: 'application/x-vav' }),
+      fileName: file.name || meta.id + '.vav', opened: Date.now()
+    }));
+  } catch (e) { console.warn('Library save failed:', e); }
+}
+async function renderLibrary() {
+  libUrls.forEach((u) => URL.revokeObjectURL(u)); libUrls = [];
+  els.library.textContent = '';
+  let apps = [];
+  try { apps = (await dbDo('readonly', (s) => s.getAll())) || []; } catch (e) {}
+  apps.sort((a, b) => b.opened - a.opened);
+  els.libraryWrap.hidden = !apps.length;
+  for (const app of apps) {
+    const card = document.createElement('div');
+    card.className = 'card'; card.tabIndex = 0; card.title = app.description || app.name;
+    const img = document.createElement('img');
+    const u = URL.createObjectURL(app.icon); libUrls.push(u); img.src = u; img.alt = '';
+    const b = document.createElement('b'); b.textContent = app.name;
+    const sm = document.createElement('small'); sm.textContent = `v${app.version} · ${app.author}`;
+    const x = document.createElement('button'); x.className = 'x'; x.textContent = '✕'; x.title = 'Remove from list';
+    x.addEventListener('click', async (e) => { e.stopPropagation(); await dbDo('readwrite', (s) => s.delete(app.id)); renderLibrary(); });
+    const open = () => processFile(new File([app.file], app.fileName, { type: 'application/x-vav' }));
+    card.addEventListener('click', open);
+    card.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(); });
+    card.append(x, img, b, sm);
+    els.library.append(card);
+  }
+}
 
+// ---------- UI ----------
 function setStatus(text, isError = false) {
   els.name.textContent = text;
   els.name.classList.toggle('error', isError);
+}
+
+function applyIdentity(meta, iconBlob) {
+  if (iconUrl) URL.revokeObjectURL(iconUrl);
+  iconUrl = URL.createObjectURL(iconBlob);
+  els.appIcon.src = iconUrl;
+  els.favicon.href = iconUrl;
+  document.title = `${meta.name} – VAV Viewer`;
+  els.theme.content = meta.themeColor || '#121212';
+  setStatus(`${meta.name} v${meta.version} · ${meta.author}`);
+}
+function resetIdentity() {
+  if (iconUrl) { URL.revokeObjectURL(iconUrl); iconUrl = null; }
+  els.appIcon.src = 'icon-192.png';
+  els.favicon.href = 'icon-192.png';
+  document.title = 'VAV File Viewer';
+  els.theme.content = '#121212';
+  setStatus('No file loaded');
 }
 
 function showApp(on) {
@@ -175,73 +259,77 @@ function showApp(on) {
   els.welcome.style.display = on ? 'none' : 'flex';
   els.header.classList.toggle('autohide', on);
   els.reload.disabled = els.close.disabled = !on;
+  if (!on) renderLibrary();
+}
+
+function showProblems(fileName, list) {
+  els.pFile.textContent = fileName;
+  els.pList.textContent = '';
+  list.forEach((t) => { const li = document.createElement('li'); li.textContent = t; els.pList.append(li); });
+  els.problems.hidden = false;
 }
 
 async function processFile(file) {
   if (!file) return;
   els.loading.classList.add('show');
-  setStatus(`Loading ${file.name}…`);
+  els.problems.hidden = true;
+  const oldUrls = activeBlobUrls; activeBlobUrls = [];
   try {
-    const html = await renderVavFile(file);
+    const pkg = await readVav(file);
+    const html = await buildHtml(pkg.entries, pkg.mainPath);
     els.frame.srcdoc = html;
-    currentFile = file;
-    document.title = `${file.name.replace(/\.vav$/i, '')} – VAV Viewer`;
-    setStatus(`Loaded: ${file.name}`);
+    current = { file, meta: pkg.meta };
+    applyIdentity(pkg.meta, pkg.iconBlob);
     showApp(true);
+    oldUrls.forEach((u) => URL.revokeObjectURL(u));
+    await saveToLibrary(pkg.meta, pkg.iconBlob, file);
   } catch (err) {
     console.error(err);
-    setStatus(`Error loading ${file.name}: ${err.message}`, true);
-    showApp(false);
-    els.header.classList.remove('autohide');
+    activeBlobUrls.forEach((u) => URL.revokeObjectURL(u));
+    activeBlobUrls = oldUrls;          // keep whatever was running
+    showProblems(file.name || 'Selected file', err instanceof VavProblems ? err.list : ['Unexpected error: ' + err.message]);
   } finally {
     els.loading.classList.remove('show');
   }
 }
 
 function closeFile() {
-  els.frame.srcdoc = '';
   els.frame.removeAttribute('srcdoc');
-  revokeAll();
-  currentFile = null;
-  document.title = 'VAV File Viewer';
-  setStatus('No file loaded');
+  els.frame.src = 'about:blank';
+  activeBlobUrls.forEach((u) => URL.revokeObjectURL(u)); activeBlobUrls = [];
+  current = null;
+  resetIdentity();
   showApp(false);
   els.header.classList.remove('autohide');
 }
 
-// Keep old blob URLs only until the next file replaces them
-const _process = processFile;
-processFile = async function (file) { const old = activeBlobUrls; activeBlobUrls = []; await _process(file); old.forEach((u) => URL.revokeObjectURL(u)); };
-
 els.input.addEventListener('change', (e) => { processFile(e.target.files[0]); e.target.value = ''; });
-els.reload.addEventListener('click', () => currentFile && processFile(currentFile));
+els.reload.addEventListener('click', () => current && processFile(current.file));
 els.close.addEventListener('click', closeFile);
+els.pClose.addEventListener('click', () => { els.problems.hidden = true; });
+els.problems.addEventListener('click', (e) => { if (e.target === els.problems) els.problems.hidden = true; });
 els.full.addEventListener('click', () => {
   if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.();
 });
-els.handle.addEventListener('click', () => {
-  els.header.classList.toggle('peek');
-});
-// Tap on the app area dismisses a peeking header
+els.handle.addEventListener('click', () => els.header.classList.toggle('peek'));
 document.addEventListener('pointerdown', (e) => {
   if (!els.header.contains(e.target) && e.target !== els.handle) els.header.classList.remove('peek');
 });
 document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') { e.preventDefault(); els.input.click(); }
+  if (e.key === 'Escape') els.problems.hidden = true;
 });
 
-// Drag & drop
 let dragDepth = 0;
 window.addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; els.drop.classList.add('show'); });
 window.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; els.drop.classList.remove('show'); } });
 window.addEventListener('dragover', (e) => e.preventDefault());
 window.addEventListener('drop', (e) => {
   e.preventDefault(); dragDepth = 0; els.drop.classList.remove('show');
-  const f = [...(e.dataTransfer?.files || [])].find((x) => /\.(vav|zip)$/i.test(x.name)) || e.dataTransfer?.files?.[0];
-  processFile(f);
+  const files = [...(e.dataTransfer?.files || [])];
+  processFile(files.find((x) => /\.(vav|zip)$/i.test(x.name)) || files[0]);
 });
 
-// File handler (ChromeOS / desktop Chrome)
 if ('launchQueue' in window) {
   launchQueue.setConsumer(async (params) => {
     if (!params.files || !params.files.length) return;
@@ -249,9 +337,13 @@ if ('launchQueue' in window) {
   });
 }
 
-// Shortcut: ?open=1 opens the file picker
 if (new URLSearchParams(location.search).get('open') === '1') {
-  window.addEventListener('load', () => { try { window.showOpenFilePicker?.({ types: [{ accept: { 'application/x-vav': ['.vav'] } }] }).then(async ([h]) => processFile(await h.getFile())).catch(() => {}); } catch (e) {} });
+  window.addEventListener('load', () => {
+    try {
+      window.showOpenFilePicker?.({ types: [{ accept: { 'application/x-vav': ['.vav'] } }] })
+        .then(async ([h]) => processFile(await h.getFile())).catch(() => {});
+    } catch (e) {}
+  });
 }
 
 showApp(false);
