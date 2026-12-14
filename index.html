@@ -91,7 +91,7 @@
     </div>
     <label class="btn primary" for="file-input">Open…</label>
     <a class="btn" href="builder.html" title="Package an app as .vav">Builder</a>
-    <input id="file-input" type="file" accept=".vav,.zip">
+    <input id="file-input" type="file" accept=".vav,.zip,.xz,.txz">
     <button id="btn-reload" title="Reload app" disabled>↻</button>
     <button id="btn-fullscreen" title="Fullscreen (F11)">⛶</button>
     <button id="btn-close" title="Close file" disabled>✕</button>
@@ -126,6 +126,8 @@
   <div id="drop">Drop .vav file to open</div>
   <div id="loading"><div class="spinner"></div></div>
 
+  <script src="xz-decompress.min.js"></script>
+  <script src="vav-archive.js"></script>
   <script src="vav-spec.js"></script>
   <script src="app.js"></script>
 </body>

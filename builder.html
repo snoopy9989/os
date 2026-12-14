@@ -8,6 +8,8 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon-192.png">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="xz-decompress.min.js"></script>
+  <script src="vav-archive.js"></script>
   <script src="vav-spec.js"></script>
   <style>
     :root { --bg:#121212; --panel:#1a1a1a; --line:#333; --accent:#00e676; --text:#fff; --muted:#9a9a9a; }
@@ -63,7 +65,7 @@
 
   <h2>1. App files</h2>
   <div id="zone">
-    Drop your HTML file(s) or an existing .vav / .zip here
+    Drop your HTML file(s) or an existing .vav / .zip / .tar.xz here
     <div class="btns">
       <button type="button" id="addFiles">Add files…</button>
       <button type="button" id="addFolder">Add folder…</button>
@@ -122,10 +124,10 @@ function stripWrapper(map) {
 }
 
 async function importZip(file) {
-  const zip = await JSZip.loadAsync(file);
+  const arch = await VavArchive.read(file);
   let m = new Map();
-  for (const [p, o] of Object.entries(zip.files)) {
-    if (o.dir || p.startsWith('__MACOSX/') || p.endsWith('.DS_Store')) continue;
+  for (const [p, o] of Object.entries(arch.entries)) {
+    if (p.startsWith('__MACOSX/') || p.endsWith('.DS_Store')) continue;
     m.set(p.replace(/^\.?[\/\\]+/, ''), await o.async('blob'));
   }
   m = stripWrapper(m);
@@ -152,7 +154,7 @@ async function importZip(file) {
 
 async function addFiles(list, fromFolder) {
   for (const f of list) {
-    if (/\.(vav|zip)$/i.test(f.name) && !fromFolder) {
+    if (/\.(vav|zip|xz|txz)$/i.test(f.name) && !fromFolder) {
       try { await importZip(f); continue; } catch (e) { /* not a zip → treat as a plain file */ }
     }
     let path = f.webkitRelativePath || f.name;

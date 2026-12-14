@@ -53,19 +53,21 @@ class VavProblems extends Error {
 
 // ---------- Step 1: read + validate the package ----------
 async function readVav(file) {
-  let zip;
+  let arch;
   try {
-    zip = await JSZip.loadAsync(file);
+    arch = await VavArchive.read(file);
   } catch (e) {
+    if (e.code === 'BAD_ARCHIVE') throw new VavProblems([e.message]);
+    if (e.code !== 'NOT_ARCHIVE') throw e;
     const head = await file.slice(0, 256).text();
     const isHtml = /^\s*(<!doctype html|<html|<head|<body)/i.test(head);
     throw new VavProblems([isHtml
       ? 'This is a plain HTML file, not a packaged .vav. Package it with the VAV Builder, which adds the required name, icon and other info.'
-      : 'This is not a valid .vav package (it is not a zip archive).']);
+      : 'This is not a valid .vav package. It must be a zip, or a tar compressed with xz (.tar.xz).']);
   }
 
   let entries = {};
-  for (const [path, obj] of Object.entries(zip.files)) {
+  for (const [path, obj] of Object.entries(arch.entries)) {
     if (obj.dir || path.startsWith('__MACOSX/') || path.endsWith('.DS_Store')) continue;
     entries[path.replace(/^\.?[\/\\]+/, '').replace(/\\/g, '/')] = obj;
   }
@@ -327,7 +329,7 @@ window.addEventListener('dragover', (e) => e.preventDefault());
 window.addEventListener('drop', (e) => {
   e.preventDefault(); dragDepth = 0; els.drop.classList.remove('show');
   const files = [...(e.dataTransfer?.files || [])];
-  processFile(files.find((x) => /\.(vav|zip)$/i.test(x.name)) || files[0]);
+  processFile(files.find((x) => /\.(vav|zip|xz|txz)$/i.test(x.name)) || files[0]);
 });
 
 if ('launchQueue' in window) {
