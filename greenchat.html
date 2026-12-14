@@ -204,6 +204,48 @@ body.dark .bubble {
 .messageText.html > :first-child { margin-top: 0; }
 .messageText.html > :last-child { margin-bottom: 0; }
 
+.messageText.html iframe {
+  max-width: 100%;
+  border: 1px solid #8886;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.msgImage {
+  display: block;
+  max-width: 100%;
+  max-height: 320px;
+  border-radius: 10px;
+  margin-top: 6px;
+  cursor: zoom-in;
+}
+
+#attachBtn {
+  min-width: 46px;
+  padding: 0 12px;
+  font-size: 18px;
+}
+
+#attachPreview {
+  display: none;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px 0;
+  font-size: 12px;
+  color: #8993a5;
+}
+
+#attachPreview img {
+  height: 54px;
+  border-radius: 8px;
+  border: 1px solid #dce2eb;
+}
+
+#attachPreview button {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
 .time {
   font-size: 10px;
   opacity: .65;
@@ -346,9 +388,19 @@ body.dark select {
     <div class="empty">Loading messages...</div>
   </div>
 
+  <div id="attachPreview">
+    <img id="attachThumb" alt="Attached image">
+    <span id="attachInfo"></span>
+    <button type="button" id="attachRemove">Remove</button>
+  </div>
+
   <div class="inputRow">
+    <button type="button" id="attachBtn" class="secondary"
+      title="Attach an image">📎</button>
+    <input id="fileInput" type="file" accept="image/*" hidden>
+
     <input id="messageInput"
-      placeholder="Type a message... (HTML works!)" maxlength="3000">
+      placeholder="Type a message... (HTML, iframes and images work!)" maxlength="3000">
 
     <button type="button" id="sendBtn">Send ➤</button>
   </div>
@@ -418,6 +470,12 @@ const userLabel = $("userLabel");
 const chatBox = $("chatBox");
 const messageInput = $("messageInput");
 const sendBtn = $("sendBtn");
+const attachBtn = $("attachBtn");
+const fileInput = $("fileInput");
+const attachPreview = $("attachPreview");
+const attachThumb = $("attachThumb");
+const attachInfo = $("attachInfo");
+const attachRemove = $("attachRemove");
 const roomSelect = $("roomSelect");
 const status = $("status");
 
@@ -684,14 +742,14 @@ const ALLOWED_TAGS = new Set([
   "img","ins","kbd","label","li","mark","marquee","ol","p","pre","progress",
   "meter","q","s","samp","small","span","strike","strong","sub","summary",
   "sup","table","tbody","td","tfoot","th","thead","tr","tt","u","ul",
-  "video","audio","source"
+  "video","audio","source","iframe"
 ]);
 
 const ALLOWED_ATTRS = new Set([
   "href","src","alt","title","width","height","colspan","rowspan","style",
   "color","size","face","align","open","value","max","min","controls",
   "loop","muted","type","target","start","reversed","behavior","direction",
-  "download"
+  "download","srcdoc"
 ]);
 
 function looksLikeHtml(text) {
@@ -762,7 +820,7 @@ function sanitizeHtml(html) {
     // Unknown or dangerous tags are dropped but their text is kept
     // (except script/style/etc., which are removed entirely).
     if (!ALLOWED_TAGS.has(tag)) {
-      if (/^(script|style|iframe|object|embed|link|meta|form|input|textarea|select|svg|math|base|template|noscript)$/.test(tag)) {
+      if (/^(script|style|object|embed|link|meta|form|input|textarea|select|svg|math|base|template|noscript)$/.test(tag)) {
         return;
       }
 
@@ -776,6 +834,13 @@ function sanitizeHtml(html) {
       const name = attr.name.toLowerCase();
 
       if (name.startsWith("on") || !ALLOWED_ATTRS.has(name)) continue;
+
+      // srcdoc is only meaningful (and only allowed) on iframes
+      if (name === "srcdoc" && tag !== "iframe") continue;
+
+      // iframes may only load normal web pages
+      if (tag === "iframe" && name === "src" &&
+          !/^https?:\/\//i.test(attr.value.trim())) continue;
 
       if (name === "href" &&
           !safeUrl(attr.value, false, node.hasAttribute("download"))) continue;
@@ -798,6 +863,18 @@ function sanitizeHtml(html) {
       } else {
         el.removeAttribute("target");
       }
+    }
+
+    if (tag === "iframe") {
+      // Sandbox WITHOUT allow-same-origin: the frame gets an opaque
+      // origin, so it can't touch this page, your login or storage.
+      // No top navigation and no popups either.
+      el.setAttribute("sandbox", "allow-scripts allow-forms");
+      el.setAttribute("referrerpolicy", "no-referrer");
+      el.setAttribute("loading", "lazy");
+
+      if (!el.hasAttribute("width")) el.setAttribute("width", "100%");
+      if (!el.hasAttribute("height")) el.setAttribute("height", "300");
     }
 
     // Buttons in messages are just for looks.
@@ -842,6 +919,18 @@ function addMessageBubble(id, data) {
     text.textContent = rawText;
   }
 
+  let imageEl = null;
+
+  if (typeof data.image === "string" &&
+      /^data:image\/(jpeg|png|webp|gif);base64,[a-z0-9+\/=]+$/i.test(data.image)) {
+    imageEl = document.createElement("img");
+    imageEl.className = "msgImage";
+    imageEl.alt = "Image sent by " + (data.displayName || "user");
+    imageEl.src = data.image;
+    imageEl.loading = "lazy";
+    imageEl.onclick = () => window.open(imageEl.src, "_blank", "noopener");
+  }
+
   const time = document.createElement("div");
 
   time.className = "time";
@@ -852,7 +941,12 @@ function addMessageBubble(id, data) {
       { hour: "2-digit", minute: "2-digit" }
     ) + (data.edited ? " • edited" : "");
 
-  bubble.append(username, text, time);
+  bubble.append(username);
+
+  if (rawText) bubble.append(text);
+  if (imageEl) bubble.append(imageEl);
+
+  bubble.append(time);
 
   if (mine) {
     const actions = document.createElement("div");
@@ -884,6 +978,128 @@ function addMessageBubble(id, data) {
 }
 
 
+// IMAGE ATTACHMENTS
+// Images are shrunk in the browser and saved with the message
+// (no separate file storage needed).
+
+let pendingImage = null;
+
+const MAX_IMAGE_SIDE = 900;
+const MAX_IMAGE_CHARS = 180000;
+
+function clearAttachment() {
+  pendingImage = null;
+  fileInput.value = "";
+  attachPreview.style.display = "none";
+  attachThumb.removeAttribute("src");
+}
+
+function loadImageFile(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("That file isn't an image the browser can read."));
+    };
+
+    img.src = url;
+  });
+}
+
+async function compressImage(file) {
+  const img = await loadImageFile(file);
+
+  // GIFs would lose their animation, so keep small ones as they are.
+  if (file.type === "image/gif" && file.size < MAX_IMAGE_CHARS * 0.7) {
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error("Could not read the GIF."));
+      reader.readAsDataURL(file);
+    });
+
+    if (dataUrl.length <= MAX_IMAGE_CHARS) return dataUrl;
+  }
+
+  let side = MAX_IMAGE_SIDE;
+
+  while (side >= 200) {
+    const scale = Math.min(1, side / Math.max(img.width, img.height));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(img.width * scale));
+    canvas.height = Math.max(1, Math.round(img.height * scale));
+
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+    for (const quality of [0.8, 0.65, 0.5, 0.35]) {
+      const dataUrl = canvas.toDataURL("image/jpeg", quality);
+      if (dataUrl.length <= MAX_IMAGE_CHARS) return dataUrl;
+    }
+
+    side = Math.round(side * 0.75);
+  }
+
+  throw new Error("That image is too large to send, even after shrinking.");
+}
+
+async function attachImage(file) {
+  if (!file || !file.type.startsWith("image/")) {
+    status.textContent = "Please choose an image file.";
+    return;
+  }
+
+  status.textContent = "Preparing image...";
+
+  try {
+    pendingImage = await compressImage(file);
+
+    attachThumb.src = pendingImage;
+    attachInfo.textContent =
+      "Ready to send (" + Math.round(pendingImage.length / 1024) + " KB)";
+    attachPreview.style.display = "flex";
+
+    status.textContent = "Image attached. Press Send.";
+    messageInput.focus();
+
+  } catch (error) {
+    clearAttachment();
+    status.textContent = error.message;
+    alert(error.message);
+  }
+}
+
+attachBtn.addEventListener("click", () => fileInput.click());
+
+fileInput.addEventListener("change", () => {
+  if (fileInput.files[0]) attachImage(fileInput.files[0]);
+});
+
+attachRemove.addEventListener("click", () => {
+  clearAttachment();
+  status.textContent = "";
+});
+
+// Paste an image straight into the message box
+messageInput.addEventListener("paste", event => {
+  const items = event.clipboardData?.items || [];
+
+  for (const item of items) {
+    if (item.type.startsWith("image/")) {
+      event.preventDefault();
+      attachImage(item.getAsFile());
+      return;
+    }
+  }
+});
+
+
 // SEND MESSAGE - IMPROVED
 
 let sendingMessage = false;
@@ -892,7 +1108,7 @@ async function sendMessage() {
   const message = messageInput.value.trim();
 
   // Don't silently fail if something is missing.
-  if (!message) {
+  if (!message && !pendingImage) {
     status.textContent = "Type a message first.";
     messageInput.focus();
     return;
@@ -929,6 +1145,8 @@ async function sendMessage() {
       edited: false
     };
 
+    if (pendingImage) messageData.image = pendingImage;
+
     const messagesRef = ref(
       db,
       "messages/" + currentRoom
@@ -937,6 +1155,7 @@ async function sendMessage() {
     await push(messagesRef, messageData);
 
     messageInput.value = "";
+    clearAttachment();
 
     status.textContent = "Message sent!";
 
