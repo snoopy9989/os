@@ -31,7 +31,10 @@
       "action": "./index.html",
       "accept": {
         "application/x-vav": [
-          ".vav"
+          ".vav",
+          ".vavx",
+          ".vav+",
+          ".exe"
         ]
       },
       "icons": [
