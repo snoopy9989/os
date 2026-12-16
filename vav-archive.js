@@ -104,5 +104,71 @@
     throw fail('NOT_ARCHIVE', 'Not a zip or tar.xz archive.');
   }
 
-  g.VavArchive = { read, parseTar };
+
+  // ---------- writing (tar + xz) ----------
+  function paxRecord(key, val) {
+    const enc = new TextEncoder();
+    const body = ' ' + key + '=' + val + '\n';
+    const bl = enc.encode(body).length;
+    let len = bl;
+    for (let i = 0; i < 4; i++) len = bl + String(len).length;
+    return enc.encode(len + body);
+  }
+
+  // entries: [{ path, data: Uint8Array }] -> Uint8Array (POSIX ustar, pax headers for long/non-ASCII names)
+  function writeTar(entries) {
+    const enc = new TextEncoder();
+    const mtime = Math.floor(Date.now() / 1000);
+    const parts = [];
+    const oct = (n, len) => n.toString(8).padStart(len - 1, '0') + '\0';
+    const block = (name, size, type, prefix) => {
+      const h = new Uint8Array(512);
+      const put = (s, o) => h.set(enc.encode(s), o);
+      put(name, 0); put(oct(0o644, 8), 100); put(oct(0, 8), 108); put(oct(0, 8), 116);
+      put(oct(size, 12), 124); put(oct(mtime, 12), 136);
+      h.fill(32, 148, 156);
+      h[156] = type.charCodeAt(0);
+      put('ustar\0', 257); put('00', 263);
+      if (prefix) put(prefix, 345);
+      let sum = 0; for (let i = 0; i < 512; i++) sum += h[i];
+      put(sum.toString(8).padStart(6, '0') + '\0 ', 148);
+      return h;
+    };
+    const pad = (data) => { const out = new Uint8Array(Math.ceil(data.length / 512) * 512); out.set(data); return out; };
+
+    entries.forEach((e, i) => {
+      const path = e.path.replace(/^\/+/, '');
+      let name = path, prefix = '';
+      const ascii = /^[\x20-\x7e]*$/.test(path);
+      if (!ascii || path.length > 100) {
+        let split = -1;
+        if (ascii) {
+          for (let k = path.indexOf('/'); k !== -1; k = path.indexOf('/', k + 1)) {
+            if (k <= 155 && path.length - k - 1 <= 100 && path.length - k - 1 > 0) { split = k; break; }
+          }
+        }
+        if (split !== -1) { prefix = path.slice(0, split); name = path.slice(split + 1); }
+        else {
+          const rec = paxRecord('path', path);
+          parts.push(block('PaxHeader/' + i, rec.length, 'x', ''), pad(rec));
+          name = 'entry-' + i; prefix = '';
+        }
+      }
+      parts.push(block(name, e.data.length, '0', prefix), pad(e.data));
+    });
+    parts.push(new Uint8Array(1024));
+    const total = parts.reduce((n, p) => n + p.length, 0);
+    const out = new Uint8Array(total);
+    let off = 0; for (const p of parts) { out.set(p, off); off += p.length; }
+    return out;
+  }
+
+  async function makeXz(entries, level) {
+    const lz = g.LzmaWasm;
+    if (!lz) throw new Error('The xz encoder is not loaded.');
+    await lz.initWasm();
+    return lz.compress(writeTar(entries), { format: 'xz', level: level == null ? 6 : level });
+  }
+
+  g.VavArchive = { read, parseTar, writeTar, makeXz };
 })(typeof window !== 'undefined' ? window : globalThis);

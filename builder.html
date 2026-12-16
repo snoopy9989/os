@@ -9,6 +9,7 @@
   <link rel="icon" href="icon-192.png">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script src="xz-decompress.min.js"></script>
+  <script src="lzma-wasm.js"></script>
   <script src="vav-archive.js"></script>
   <script src="vav-spec.js"></script>
   <style>
@@ -100,6 +101,14 @@
     </div>
   </div>
   <input type="file" id="inIcon" accept="image/*">
+
+  <h2>4. Package format</h2>
+  <label class="f">
+    <select id="format">
+      <option value="zip">Zip (fast, widely supported)</option>
+      <option value="xz">tar.xz (smaller; best for apps with large assets)</option>
+    </select>
+  </label>
 
   <div id="errors"></div>
   <p style="margin-top:22px"><button type="button" class="primary" id="build">Build .vav</button></p>
@@ -252,15 +261,29 @@ $('build').onclick = async () => {
     uniq.forEach((t) => { const li = document.createElement('li'); li.textContent = t; err.append(li); });
     return;
   }
-  const zip = new JSZip();
-  files.forEach((b, p) => zip.file(p, b));
-  zip.file(meta.icon, iconBlob);
-  zip.file('vav.json', JSON.stringify(meta, null, 2));
-  const out = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+  const btn = $('build'); btn.disabled = true; $('ok').textContent = 'Building…';
+  let out;
+  try {
+    if ($('format').value === 'xz') {
+      const entries = [{ path: 'vav.json', data: new TextEncoder().encode(JSON.stringify(meta, null, 2)) }];
+      entries.push({ path: meta.icon, data: new Uint8Array(await iconBlob.arrayBuffer()) });
+      for (const [p, b] of files) entries.push({ path: p, data: new Uint8Array(await b.arrayBuffer()) });
+      out = new Blob([await VavArchive.makeXz(entries, 6)], { type: 'application/x-vav' });
+    } else {
+      const zip = new JSZip();
+      files.forEach((b, p) => zip.file(p, b));
+      zip.file(meta.icon, iconBlob);
+      zip.file('vav.json', JSON.stringify(meta, null, 2));
+      out = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+    }
+  } catch (e) {
+    $('ok').textContent = ''; const li = document.createElement('li'); li.textContent = 'Build failed: ' + e.message; err.append(li); btn.disabled = false; return;
+  }
+  btn.disabled = false;
   const a = document.createElement('a');
   a.href = URL.createObjectURL(out); a.download = meta.id + '.vav';
   document.body.append(a); a.click(); a.remove();
-  $('ok').textContent = `Built ${meta.id}.vav — open it in the viewer.`;
+  $('ok').textContent = `Built ${meta.id}.vav (${$('format').value === 'xz' ? 'tar.xz' : 'zip'}, ${(out.size / 1024).toFixed(1)} KB) — open it in the viewer.`;
 };
 </script>
 </body>
