@@ -5,9 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" id="theme-color" content="#121212">
   <title>VAV File Viewer</title>
-  <link rel="manifest" href="manifest.json">
+  <link rel="manifest" id="manifest-link" href="manifest.json">
+  <script>(function(){var a=new URLSearchParams(location.search).get("app");if(a&&navigator.serviceWorker&&navigator.serviceWorker.controller){document.getElementById("manifest-link").href="__vav/"+encodeURIComponent(a)+"/manifest.json";}})();</script>
   <link rel="icon" id="favicon" href="icon-192.png">
-  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="apple-touch-icon" id="apple-icon" href="icon-192.png">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <style>
     :root { --bg:#121212; --panel:#1a1a1a; --line:#333; --accent:#00e676; --text:#fff; --muted:#9a9a9a; }
@@ -51,6 +52,9 @@
     #welcome img { width: 96px; height: 96px; border-radius: 50%; }
     #welcome h2 { margin: 0; font-size: 1.4rem; }
     #welcome p { margin: 0; color: var(--muted); max-width: 380px; }
+    [hidden] { display: none !important; }
+    #toast { position: fixed; left: 50%; bottom: 24px; translate: -50% 0; z-index: 2100; max-width: min(460px, 92vw); background: #2a2a2a; border: 1px solid var(--accent); border-radius: 10px; padding: 10px 14px; font-size: .85rem; opacity: 0; pointer-events: none; transition: opacity .25s; text-align: center; }
+    #toast.show { opacity: 1; }
     #drop {
       position: fixed; inset: 0; z-index: 2000; background: rgba(0,230,118,.12); border: 3px dashed var(--accent);
       display: none; align-items: center; justify-content: center; font-size: 1.4rem; color: var(--accent); pointer-events: none;
@@ -92,6 +96,7 @@
     <label class="btn primary" for="file-input">Open…</label>
     <a class="btn" href="builder.html" title="Package an app as .vav">Builder</a>
     <input id="file-input" type="file" accept=".vav,.zip,.xz,.txz">
+    <button id="btn-install" title="Install this app with its own icon" hidden>⤓ Install</button>
     <button id="btn-reload" title="Reload app" disabled>↻</button>
     <button id="btn-fullscreen" title="Fullscreen (F11)">⛶</button>
     <button id="btn-close" title="Close file" disabled>✕</button>
@@ -124,6 +129,7 @@
   <iframe id="app-frame" title="VAV App Output"
     allow="fullscreen; gamepad; autoplay; clipboard-read; clipboard-write; microphone; camera"></iframe>
   <div id="drop">Drop .vav file to open</div>
+  <div id="toast" role="status"></div>
   <div id="loading"><div class="spinner"></div></div>
 
   <script src="xz-decompress.min.js"></script>

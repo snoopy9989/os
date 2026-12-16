@@ -25,7 +25,8 @@ const els = {
   reload: $('btn-reload'), close: $('btn-close'), full: $('btn-fullscreen'), handle: $('handle'),
   library: $('library'), libraryWrap: $('library-wrap'),
   problems: $('problems'), pFile: $('p-file'), pList: $('p-list'), pClose: $('p-close'),
-  favicon: $('favicon'), theme: $('theme-color')
+  favicon: $('favicon'), theme: $('theme-color'),
+  install: $('btn-install'), toast: $('toast'), manifestLink: $('manifest-link'), appleIcon: $('apple-icon')
 };
 
 let current = null;          // { file, meta }
@@ -203,7 +204,7 @@ async function saveToLibrary(meta, iconBlob, file) {
   try {
     await dbDo('readwrite', (s) => s.put({
       id: meta.id, name: meta.name, version: meta.version, author: meta.author,
-      description: meta.description, icon: iconBlob, file: new Blob([file], { type: 'application/x-vav' }),
+      description: meta.description, themeColor: meta.themeColor || null, icon: iconBlob, file: new Blob([file], { type: 'application/x-vav' }),
       fileName: file.name || meta.id + '.vav', opened: Date.now()
     }));
   } catch (e) { console.warn('Library save failed:', e); }
@@ -256,6 +257,45 @@ function resetIdentity() {
   setStatus('No file loaded');
 }
 
+// ---------- Per-app identity: manifest + icon for installing the open app on its own ----------
+let deferredInstall = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; });
+window.addEventListener('appinstalled', () => { deferredInstall = null; toast('Installed.'); });
+
+let toastTimer;
+function toast(msg, ms = 5000) {
+  els.toast.textContent = msg; els.toast.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => els.toast.classList.remove('show'), ms);
+}
+const swReady = () => !!(navigator.serviceWorker && navigator.serviceWorker.controller);
+
+function useAppManifest(id) {
+  if (!swReady()) return;                      // the service worker serves these URLs
+  const base = `__vav/${encodeURIComponent(id)}/`;
+  els.manifestLink.href = base + 'manifest.json';
+  els.appleIcon.href = base + 'icon-192.png';
+}
+function useViewerManifest() {
+  els.manifestLink.href = 'manifest.json';
+  els.appleIcon.href = 'icon-192.png';
+}
+async function installApp() {
+  if (deferredInstall) {
+    deferredInstall.prompt();
+    try { await deferredInstall.userChoice; } catch (e) {}
+    deferredInstall = null;
+  } else {
+    toast('Use your browser’s menu → “Install app” (or “Add to Home screen”). It will use this app’s icon and name.', 8000);
+  }
+}
+
+async function openFromLibrary(id) {
+  let rec = null;
+  try { rec = await dbDo('readonly', (s) => s.get(id)); } catch (e) {}
+  if (!rec) { toast('That app isn’t in this browser’s library any more. Open its .vav file again.', 8000); return; }
+  processFile(new File([rec.file], rec.fileName, { type: 'application/x-vav' }));
+}
+
 function showApp(on) {
   els.frame.style.display = on ? 'block' : 'none';
   els.welcome.style.display = on ? 'none' : 'flex';
@@ -285,6 +325,8 @@ async function processFile(file) {
     showApp(true);
     oldUrls.forEach((u) => URL.revokeObjectURL(u));
     await saveToLibrary(pkg.meta, pkg.iconBlob, file);
+    useAppManifest(pkg.meta.id);
+    els.install.hidden = false;
   } catch (err) {
     console.error(err);
     activeBlobUrls.forEach((u) => URL.revokeObjectURL(u));
@@ -300,14 +342,21 @@ function closeFile() {
   els.frame.src = 'about:blank';
   activeBlobUrls.forEach((u) => URL.revokeObjectURL(u)); activeBlobUrls = [];
   current = null;
+  useViewerManifest();
+  els.install.hidden = true;
   resetIdentity();
   showApp(false);
+{
+  const wanted = new URLSearchParams(location.search).get('app');
+  if (wanted) openFromLibrary(wanted);
+}
   els.header.classList.remove('autohide');
 }
 
 els.input.addEventListener('change', (e) => { processFile(e.target.files[0]); e.target.value = ''; });
 els.reload.addEventListener('click', () => current && processFile(current.file));
 els.close.addEventListener('click', closeFile);
+els.install.addEventListener('click', installApp);
 els.pClose.addEventListener('click', () => { els.problems.hidden = true; });
 els.problems.addEventListener('click', (e) => { if (e.target === els.problems) els.problems.hidden = true; });
 els.full.addEventListener('click', () => {
@@ -349,3 +398,7 @@ if (new URLSearchParams(location.search).get('open') === '1') {
 }
 
 showApp(false);
+{
+  const wanted = new URLSearchParams(location.search).get('app');
+  if (wanted) openFromLibrary(wanted);
+}
